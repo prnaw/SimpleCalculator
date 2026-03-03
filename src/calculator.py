@@ -3,77 +3,122 @@ import os
 import sys
 from tkinter import messagebox
 
-root = tk.Tk()
-root.title("Simple Calculator")
-root.geometry("300x400")
-
-
 APP_NAME = "Simple Calculator"
-APP_VERSION = "1.0.0"
-root.title(f"{APP_NAME} v{APP_VERSION}")
+APP_VERSION = "2.0.0"
 
-def show_about():
-    messagebox.showinfo(
-        "About",
-        f"{APP_NAME} v{APP_VERSION}\n\nBuilt with Python + Tkinter\nKeyboard: Enter=Equals, Esc=Clear"
-    )
+# ---------- Theme ----------
+BG = "#121212"
+PANEL = "#1E1E1E"
 
-menubar = tk.Menu(root)
+ENTRY_BG = "#FFFFFF"   # white display background
+ENTRY_FG = "#000000"   # black text
 
-appmenu = tk.Menu(menubar, tearoff=0)
-appmenu.add_command(label="About", command=show_about)
-appmenu.add_separator()
-appmenu.add_command(label="Exit", command=root.quit)
+BTN_BG = "#2A2A2A"
+BTN_FG = "#EDEDED"
+BTN_ACTIVE_BG = "#3A3A3A"
 
-menubar.add_cascade(label="App", menu=appmenu)
-root.config(menu=menubar)
+ACCENT_BG = "#3B82F6"
+ACCENT_ACTIVE_BG = "#2563EB"
 
-# Fix icon path for both dev and PyInstaller
+DANGER_BG = "#EF4444"
+DANGER_ACTIVE_BG = "#DC2626"
+
+FONT_UI = ("Segoe UI", 12)
+FONT_ENTRY = ("Segoe UI", 22)
+FONT_BTN = ("Segoe UI", 14)
+
 def resource_path(relative_path: str) -> str:
     base_path = getattr(sys, "_MEIPASS", os.path.abspath("."))
     return os.path.join(base_path, relative_path)
+
+
+root = tk.Tk()
+root.title(f"{APP_NAME} v{APP_VERSION}")
+root.geometry("360x520")
+root.minsize(360, 520)
+root.configure(bg=BG)
 
 try:
     root.iconbitmap(resource_path(os.path.join("assets", "calculator.ico")))
 except Exception:
     pass
 
-entry = tk.Entry(root, font=("Arial", 20), borderwidth=5, relief="ridge", state="readonly")
-entry.pack(fill="both", ipadx=8, ipady=15, padx=10, pady=10)
 
-# ---- Entry helpers ----
+# ---------- Menu ----------
+def show_about():
+    messagebox.showinfo(
+        "About",
+        f"{APP_NAME} v{APP_VERSION}\n\nBuilt with Python + Tkinter\nKeyboard: Enter=Equals, Esc=Clear",
+    )
+
+
+menubar = tk.Menu(root)
+appmenu = tk.Menu(menubar, tearoff=0)
+appmenu.add_command(label="About", command=show_about)
+appmenu.add_separator()
+appmenu.add_command(label="Exit", command=root.quit)
+menubar.add_cascade(label="App", menu=appmenu)
+root.config(menu=menubar)
+
+
+# ---------- Display ----------
+entry_var = tk.StringVar(value="")
+
+entry = tk.Entry(
+    root,
+    textvariable=entry_var,
+    font=FONT_ENTRY,
+    justify="right",
+    bd=0,
+    relief="flat",
+    bg=ENTRY_BG,
+    fg=ENTRY_FG,
+    insertbackground=ENTRY_FG,
+    insertwidth=3,
+    insertofftime=300,
+    insertontime=600,
+)
+
+ALLOWED_CHARS = set("0123456789.+-*/()")
+
+def validate_entry(new_value: str) -> bool:
+    return all(ch in ALLOWED_CHARS for ch in new_value)
+
+vcmd = (root.register(validate_entry), "%P")
+entry.configure(validate="key", validatecommand=vcmd)
+
+#entry.configure(state="readonly")
+entry.pack(fill="x", padx=14, pady=(14, 10), ipady=14)
+
+
+# ---------- Entry helpers ----------
 def set_entry(text: str):
-    entry.config(state="normal")
-    entry.delete(0, tk.END)
-    entry.insert(0, text)
-    entry.config(state="readonly")
+    entry_var.set(text)
 
 def get_entry() -> str:
-    return entry.get()
+    return entry_var.get()
 
-def append_to_entry(text: str):
-    current = get_entry()
-    set_entry(current + text)
+def insert_at_cursor(text: str):
+    # insert at current caret position
+    idx = entry.index(tk.INSERT)
+    cur = get_entry()
+    set_entry(cur[:idx] + text + cur[idx:])
+    entry.icursor(idx + len(text))
 
 def backspace():
-    current = get_entry()
-    if current:
-        set_entry(current[:-1])
+    idx = entry.index(tk.INSERT)
+    cur = get_entry()
+    if idx > 0:
+        set_entry(cur[:idx-1] + cur[idx:])
+        entry.icursor(idx - 1)
 
-# ---- Calculator functions ----
-def click(value):
-    append_to_entry(str(value))
 
-def clear():
-    set_entry("")
-
+# ---------- Calculator logic (safe) ----------
 def safe_eval(expr: str) -> float:
-    # Allow only digits, operators, parentheses, decimal points, and spaces
     allowed = set("0123456789+-*/(). ")
     if any(ch not in allowed for ch in expr):
         raise ValueError("Invalid character")
 
-    # Tokenize
     tokens = []
     num = ""
     for ch in expr:
@@ -83,12 +128,11 @@ def safe_eval(expr: str) -> float:
             if num:
                 tokens.append(num)
                 num = ""
-            if ch.strip():  # operator or parenthesis
+            if ch.strip():
                 tokens.append(ch)
     if num:
         tokens.append(num)
 
-    # Shunting-yard to convert to RPN
     prec = {"+": 1, "-": 1, "*": 2, "/": 2}
     output = []
     ops = []
@@ -100,10 +144,9 @@ def safe_eval(expr: str) -> float:
         except:
             return False
 
-    # Handle unary minus (e.g., -3, 5*-2, (-4))
     processed = []
     for i, t in enumerate(tokens):
-        if t == "-" and (i == 0 or tokens[i-1] in ("+", "-", "*", "/", "(")):
+        if t == "-" and (i == 0 or tokens[i - 1] in ("+", "-", "*", "/", "(")):
             processed.append("0")
             processed.append("-")
         else:
@@ -133,7 +176,6 @@ def safe_eval(expr: str) -> float:
             raise ValueError("Mismatched parentheses")
         output.append(ops.pop())
 
-    # Evaluate RPN
     stack = []
     for t in output:
         if is_number(t):
@@ -158,6 +200,8 @@ def safe_eval(expr: str) -> float:
         raise ValueError("Bad expression")
 
     return stack[0]
+
+
 def calculate():
     try:
         expr = get_entry()
@@ -165,7 +209,6 @@ def calculate():
             return
         result = safe_eval(expr)
 
-        # show clean integer when result is basically an int
         if abs(result - round(result)) < 1e-12:
             set_entry(str(int(round(result))))
         else:
@@ -174,14 +217,21 @@ def calculate():
         set_entry("Error")
 
 
+def clear():
+    set_entry("")
 
-# ---- Keyboard support ----
+
+def click(value):
+    insert_at_cursor(str(value))
+
+
+# ---------- Keyboard ----------
 def on_key(event):
     key = event.keysym
     char = event.char
 
     if char in "0123456789.+-*/()":
-        append_to_entry(char)
+        insert_at_cursor(char)
         return "break"
 
     if key in ("Return", "KP_Enter"):
@@ -198,39 +248,78 @@ def on_key(event):
 
     return "break"
 
-# ---- Buttons ----
-buttons = [
-    '(' ,')','C','/',
-    '7','8','9','*',
-    '4','5','6','-',
-    '1','2','3','+',
-    '0','.'
+def on_enter(_event=None):
+    calculate()
+    return "break"
+
+def on_escape(_event=None):
+    clear()
+    return "break"
+
+root.bind("<Return>", on_enter)
+root.bind("<KP_Enter>", on_enter)
+root.bind("<Escape>", on_escape)
+#root.bind("<Key>", on_key)
+
+
+# ---------- Buttons (modern grid) ----------
+pad = 10
+grid = tk.Frame(root, bg=BG)
+grid.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+
+# 5 rows x 4 columns, with "=" as a full-width bottom button
+layout = [
+    ["(", ")", "C", "/"],
+    ["7", "8", "9", "*"],
+    ["4", "5", "6", "-"],
+    ["1", "2", "3", "+"],
+    ["0", ".", "⌫", "="],
 ]
 
-frame = tk.Frame(root)
-frame.pack()
+def make_btn(text: str):
+    is_equal = (text == "=")
+    is_clear = (text == "C")
+    is_back = (text == "⌫")
 
-row = 0
-col = 0
+    bg = BTN_BG
+    abg = BTN_ACTIVE_BG
 
-for button in buttons:
-    if button == "C":
-        cmd = clear
-    else:
-        cmd = lambda b=button: click(b)
+    if is_equal:
+        bg = ACCENT_BG
+        abg = ACCENT_ACTIVE_BG
+    elif is_clear:
+        bg = DANGER_BG
+        abg = DANGER_ACTIVE_BG
 
-    tk.Button(frame, text=button, font=("Arial", 18),
-              width=5, height=2,
-              command=cmd).grid(row=row, column=col)
+    def on_press():
+        if is_equal:
+            calculate()
+        elif is_clear:
+            clear()
+        elif is_back:
+            backspace()
+        else:
+            click(text)
 
-    col += 1
-    if col > 3:
-        col = 0
-        row += 1
+    return tk.Button(
+        grid,
+        text=text,
+        font=FONT_BTN,
+        bg=bg,
+        fg=BTN_FG,
+        activebackground=abg,
+        activeforeground=BTN_FG,
+        bd=0,
+        relief="flat",
+        command=on_press,
+        cursor="hand2",
+    )
 
-tk.Button(root, text="=", font=("Arial", 18),
-          command=calculate).pack(fill="both", padx=10, pady=(0,10))
-
-root.bind("<Key>", on_key)
+for r, row in enumerate(layout):
+    grid.rowconfigure(r, weight=1)
+    for c, label in enumerate(row):
+        grid.columnconfigure(c, weight=1)
+        b = make_btn(label)
+        b.grid(row=r, column=c, sticky="nsew", padx=6, pady=6, ipadx=6, ipady=10)
 
 root.mainloop()
