@@ -4,7 +4,7 @@ import sys
 from tkinter import messagebox
 
 APP_NAME = "Simple Calculator"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 # ---------- Theme ----------
 BG = "#121212"
@@ -34,8 +34,8 @@ def resource_path(relative_path: str) -> str:
 
 root = tk.Tk()
 root.title(f"{APP_NAME} v{APP_VERSION}")
-root.geometry("360x520")
-root.minsize(360, 520)
+root.geometry("620x520")
+root.minsize(620, 520)
 root.configure(bg=BG)
 
 try:
@@ -61,11 +61,23 @@ menubar.add_cascade(label="App", menu=appmenu)
 root.config(menu=menubar)
 
 
+# ---------- Main layout ----------
+main = tk.Frame(root, bg=BG)
+main.pack(fill="both", expand=True, padx=14, pady=14)
+
+left_panel = tk.Frame(main, bg=BG)
+left_panel.pack(side="left", fill="both", expand=True)
+
+right_panel = tk.Frame(main, bg=PANEL, width=220)
+right_panel.pack(side="right", fill="y", padx=(14, 0))
+right_panel.pack_propagate(False)
+
+
 # ---------- Display ----------
 entry_var = tk.StringVar(value="")
 
 entry = tk.Entry(
-    root,
+    left_panel,
     textvariable=entry_var,
     font=FONT_ENTRY,
     justify="right",
@@ -88,8 +100,7 @@ vcmd = (root.register(validate_entry), "%P")
 entry.configure(validate="key", validatecommand=vcmd)
 
 #entry.configure(state="readonly")
-entry.pack(fill="x", padx=14, pady=(14, 10), ipady=14)
-
+entry.pack(fill="x", pady=(0, 10), ipady=14)
 
 # ---------- Entry helpers ----------
 def set_entry(text: str):
@@ -111,6 +122,58 @@ def backspace():
     if idx > 0:
         set_entry(cur[:idx-1] + cur[idx:])
         entry.icursor(idx - 1)
+
+# ---------- History ----------
+history = []
+def add_to_history(expression: str, result_text: str):
+    history.append(f"{expression} = {result_text}")
+    history_listbox.insert(tk.END, history[-1])
+    history_listbox.yview_moveto(1)
+
+def clear_history():
+    history.clear()
+    history_listbox.delete(0, tk.END)
+
+
+history_title = tk.Label(
+    right_panel,
+    text="History",
+    font=("Segoe UI", 12, "bold"),
+    bg=PANEL,
+    fg="#FFFFFF",
+    anchor="w"
+)
+history_title.pack(fill="x", padx=12, pady=(12, 8))
+
+
+history_listbox = tk.Listbox(
+    right_panel,
+    font=("Segoe UI", 10),
+    bg="#181818",
+    fg="#FFFFFF",
+    selectbackground="#2F2F2F",
+    selectforeground="#FFFFFF",
+    bd=0,
+    relief="flat",
+    highlightthickness=0
+)
+history_listbox.pack(fill="both", expand=True, padx=12, pady=(0, 10))
+
+
+history_clear_btn = tk.Button(
+    right_panel,
+    text="Clear History",
+    font=("Segoe UI", 11),
+    bg=DANGER_BG,
+    fg="#FFFFFF",
+    activebackground=DANGER_ACTIVE_BG,
+    activeforeground="#FFFFFF",
+    bd=0,
+    relief="flat",
+    command=clear_history,
+    cursor="hand2"
+)
+history_clear_btn.pack(fill="x", padx=12, pady=(0, 12), ipady=6)
 
 
 # ---------- Calculator logic (safe) ----------
@@ -207,15 +270,19 @@ def calculate():
         expr = get_entry()
         if not expr.strip():
             return
+
         result = safe_eval(expr)
 
         if abs(result - round(result)) < 1e-12:
-            set_entry(str(int(round(result))))
+            result_text = str(int(round(result)))
         else:
-            set_entry(str(result))
+            result_text = str(result)
+
+        set_entry(result_text)
+        add_to_history(expr, result_text)
+
     except:
         set_entry("Error")
-
 
 def clear():
     set_entry("")
@@ -263,9 +330,10 @@ root.bind("<Escape>", on_escape)
 
 
 # ---------- Buttons (modern grid) ----------
-pad = 10
-grid = tk.Frame(root, bg=BG)
-grid.pack(fill="both", expand=True, padx=14, pady=(0, 14))
+
+grid = tk.Frame(left_panel, bg=BG)
+grid.pack(fill="both", expand=True)
+
 
 # 5 rows x 4 columns, with "=" as a full-width bottom button
 layout = [
